@@ -1,95 +1,189 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as Yup from "yup";
+import { supabase } from "@/app/supaBase";
+import Link from "next/link";
 
-export default function Home() {
+interface LoginFormValues {
+  email: string;
+  password: string;
+}
+
+const schema = Yup.object().shape({
+  email: Yup.string()
+    .email("Invalid email address")
+    .required("Email is required"),
+  password: Yup.string().required("Password is required"),
+});
+
+export default function LoginPage() {
+  const [message, setMessage] = useState(
+    "Please login or check your email confirmation."
+  );
+
+  useEffect(() => {
+    const handleToken = async () => {
+      const hash = window.location.hash;
+      if (!hash) return;
+
+      const params = new URLSearchParams(hash.slice(1));
+      const access_token = params.get("access_token");
+      const refresh_token = params.get("refresh_token");
+
+      if (refresh_token) {
+        try {
+          await supabase.auth.setSession({
+            access_token: access_token!,
+            refresh_token: refresh_token,
+          });
+          setMessage("✅ Email confirmed! Please login below.");
+        } catch (err) {
+          console.error("Session set error:", err);
+          setMessage("❌ Session error! Please login manually.");
+        }
+      }
+
+      window.location.hash = "";
+    };
+
+    handleToken();
+  }, []);
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>src/app/page.tsx</code>.
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+    <div style={styles.container}>
+      <div style={styles.card}>
+        <h2 style={styles.heading}>Login</h2>
+        <p style={styles.message}>{message}</p>
+        <LoginForm />
+      </div>
     </div>
   );
 }
+
+function LoginForm() {
+  const [serverMsg, setServerMsg] = useState("");
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+    reset,
+  } = useForm<LoginFormValues>({
+    resolver: yupResolver(schema),
+  });
+
+  const onSubmit = async (data: LoginFormValues) => {
+    const { email, password } = data;
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setServerMsg("❌ " + error.message);
+    } else {
+      setServerMsg("✅ Login successful! Redirecting...");
+      reset();
+      setTimeout(() => {
+        window.location.href = "/auth/dashboard";
+      }, 1000);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} style={styles.form}>
+      <input
+        type="email"
+        placeholder="Email"
+        {...register("email")}
+        style={styles.input}
+      />
+      {errors.email && <p style={styles.error}>{errors.email.message}</p>}
+
+      <input
+        type="password"
+        placeholder="Password"
+        {...register("password")}
+        style={styles.input}
+      />
+      {errors.password && <p style={styles.error}>{errors.password.message}</p>}
+
+      <button type="submit" style={styles.button}>
+        Login
+      </button>
+
+      {serverMsg && (
+        <p style={serverMsg.startsWith("❌") ? styles.error : styles.success}>
+          {serverMsg}
+        </p>
+      )}
+
+      <p style={{ marginTop: 10, color: "black" }}>
+        Don’t have an account?{" "}
+        <Link href="/auth/register" style={{ color: "black" }}>
+          Register
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+const styles = {
+  container: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    height: "100vh",
+    background: "linear-gradient(to right, #667eea, #764ba2)",
+    fontFamily: "Arial, sans-serif",
+  },
+  card: {
+    backgroundColor: "white",
+    padding: 40,
+    borderRadius: 12,
+    boxShadow: "0 8px 20px rgba(0,0,0,0.2)",
+    width: 360,
+    textAlign: "center" as const,
+  },
+  heading: {
+    marginBottom: 20,
+    color: "#333",
+  },
+  message: {
+    marginBottom: 20,
+    fontSize: 14,
+    color: "#555",
+  },
+  form: {
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: 15,
+  },
+  input: {
+    padding: "12px 10px",
+    borderRadius: 6,
+    border: "1px solid #ccc",
+    fontSize: 14,
+  },
+  button: {
+    padding: "12px",
+    borderRadius: 6,
+    border: "none",
+    backgroundColor: "#667eea",
+    color: "white",
+    fontSize: 16,
+    cursor: "pointer",
+  },
+  error: {
+    color: "red",
+    fontSize: 13,
+    marginTop: 10,
+  },
+  success: {
+    color: "green",
+    fontSize: 13,
+    marginTop: 10,
+  },
+};
